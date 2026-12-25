@@ -17,9 +17,31 @@ export default async function SettingsPage() {
   const [stages, users, notifications, pricingRow, machines] = await Promise.all([
     getAllStages(),
     prisma.user.findMany({ orderBy: { role: "asc" }, select: { id: true, name: true, email: true, role: true, isSample: true } }),
-    prisma.notificationLog.findMany({ orderBy: { createdAt: "desc" }, take: 15, include: { order: { select: { orderNumber: true } } } }),
+    prisma.notificationLog.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 15,
+      select: {
+        id: true,
+        status: true,
+        subject: true,
+        recipient: true,
+        createdAt: true,
+        order: { select: { orderNumber: true } },
+      },
+    }),
     getPricingConfig(),
-    prisma.machine.findMany({ orderBy: { name: "asc" } }),
+    prisma.machine.findMany({
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        capacityKg: true,
+        status: true,
+        notes: true,
+        isActive: true,
+      },
+    }),
   ]);
   const pricing = {
     currencyCode: pricingRow.currencyCode,

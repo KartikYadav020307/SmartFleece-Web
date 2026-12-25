@@ -28,7 +28,14 @@ export default async function InvoicesPage({
     prisma.invoice.findMany({
       where: filter ? { status: filter } : {},
       orderBy: { createdAt: "desc" },
-      include: {
+      select: {
+        id: true,
+        invoiceNumber: true,
+        createdAt: true,
+        updatedAt: true,
+        totalMinor: true,
+        paidMinor: true,
+        status: true,
         order: { select: { orderNumber: true, customer: { select: { name: true } } } },
       },
     }),

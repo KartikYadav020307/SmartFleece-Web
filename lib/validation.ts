@@ -269,6 +269,14 @@ export const qcInspectionSchema = z
 
 export type QCInspectionInput = z.infer<typeof qcInspectionSchema>;
 
+export const bootstrapOwnerSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(120),
+  email: z.string().trim().email("Enter a valid email address").transform((v) => v.toLowerCase()),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
+  loadDefaultStages: z.coerce.boolean().default(true),
+  bootstrapToken: z.string().trim().optional(),
+});
+
 export function firstIssue(error: z.ZodError): string {
   const issue = error.issues[0];
   return issue ? `${issue.path.join(".") || "input"}: ${issue.message}` : "Invalid input";

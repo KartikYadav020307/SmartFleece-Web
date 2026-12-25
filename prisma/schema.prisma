@@ -1,37 +1,36 @@
-// SmartFleece database schema.
-// SQLite is used for zero-config local development; switch `provider` to
-// "postgresql" (and set DATABASE_URL) to run on Supabase/Postgres. Enums are
-// not supported on SQLite, so status/type fields are strings validated at the
-// application layer (lib/validation.ts).
+// SmartFleece database schema (Supabase PostgreSQL).
+// DateTime columns use timestamptz to preserve UTC instants.
+// Status/type fields are strings validated at the application layer (lib/validation.ts).
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
-  id           String       @id @default(cuid())
-  email        String       @unique
-  passwordHash String
-  name         String
-  role         String       @default("WORKER") // OWNER | WORKER | ACCOUNTANT
-  isSample     Boolean      @default(false)
-  sessions     Session[]
-  stageEvents  StageEvent[]
+  id            String         @id @default(cuid())
+  email         String         @unique
+  passwordHash  String
+  name          String
+  role          String         @default("WORKER") // OWNER | WORKER | ACCOUNTANT
+  isSample      Boolean        @default(false)
+  sessions      Session[]
+  stageEvents   StageEvent[]
   qcInspections QCInspection[]
-  createdAt    DateTime     @default(now())
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
 }
 
 model Session {
   token     String   @id
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
 model Customer {
@@ -47,8 +46,8 @@ model Customer {
   isSample    Boolean    @default(false)
   orders      Order[]
   lots        FiberLot[]
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
 
   @@index([name])
 }
@@ -58,15 +57,15 @@ model Order {
   orderNumber         String            @unique
   customerId          String
   customer            Customer          @relation(fields: [customerId], references: [id])
-  orderDate           DateTime          @default(now())
-  shearingDate        DateTime?
+  orderDate           DateTime          @default(now()) @db.Timestamptz(3)
+  shearingDate        DateTime?         @db.Timestamptz(3)
   farmInfo            String? // farm / supplier context for this clip
   targetProduct       String? // Yarn | Roving | Batts | Felt | Washed Fiber
   yarnSpecs           String? // free text / JSON (weight, ply, twist)
   dyeSpecs            String?
   rush                Boolean           @default(false)
   status              String            @default("RECEIVED") // see lib/constants.ts ORDER_STATUSES
-  estimatedCompletion DateTime?
+  estimatedCompletion DateTime?         @db.Timestamptz(3)
   etaConfidenceDays   Int? // ± days from historical spread (rule-based ETA)
   etaBasedOnSamples   Int? // how many historical stage events back the estimate
   notes               String?
@@ -75,43 +74,43 @@ model Order {
   lots                FiberLot[]
   notifications       NotificationLog[]
   invoice             Invoice?
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
+  createdAt           DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime          @updatedAt @db.Timestamptz(3)
 
   @@index([customerId])
   @@index([status])
 }
 
 model FiberLot {
-  id              String        @id @default(cuid())
-  lotCode         String        @unique // human-readable + QR payload (opaque, no customer data)
-  orderId         String
-  order           Order         @relation(fields: [orderId], references: [id])
-  customerId      String
-  customer        Customer      @relation(fields: [customerId], references: [id])
-  fiberType       String
-  breed           String?
-  greaseWeightG   Int // intake weight, grams
-  currentWeightG  Int
-  currentStageId  String?
-  currentStage    Stage?        @relation(fields: [currentStageId], references: [id])
-  status          String        @default("PENDING") // see lib/constants.ts LOT_STATUSES
-  conditionGrade  String? // A | B | C | D
-  vmRating        String? // None | Low | Medium | Heavy
-  stapleLengthMm  Int?
-  microns         Int?
-  color           String?
-  photos          String? // JSON array of storage URLs (storage integration pending)
-  isBatch         Boolean       @default(false) // created by blending lots
-  notes           String?
-  isSample        Boolean       @default(false)
-  stageEvents     StageEvent[]
-  parents         LineageEdge[] @relation("child")
-  children        LineageEdge[] @relation("parent")
-  qualityFlags    QualityFlag[]
-  qcInspections   QCInspection[]
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id             String         @id @default(cuid())
+  lotCode        String         @unique // human-readable + QR payload (opaque, no customer data)
+  orderId        String
+  order          Order          @relation(fields: [orderId], references: [id])
+  customerId     String
+  customer       Customer       @relation(fields: [customerId], references: [id])
+  fiberType      String
+  breed          String?
+  greaseWeightG  Int // intake weight, grams
+  currentWeightG Int
+  currentStageId String?
+  currentStage   Stage?         @relation(fields: [currentStageId], references: [id])
+  status         String         @default("PENDING") // see lib/constants.ts LOT_STATUSES
+  conditionGrade String? // A | B | C | D
+  vmRating       String? // None | Low | Medium | Heavy
+  stapleLengthMm Int?
+  microns        Int?
+  color          String?
+  photos         String? // JSON array of storage URLs (storage integration pending)
+  isBatch        Boolean        @default(false) // created by blending lots
+  notes          String?
+  isSample       Boolean        @default(false)
+  stageEvents    StageEvent[]
+  parents        LineageEdge[]  @relation("child")
+  children       LineageEdge[]  @relation("parent")
+  qualityFlags   QualityFlag[]
+  qcInspections  QCInspection[]
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
 
   @@index([orderId])
   @@index([customerId])
@@ -120,36 +119,36 @@ model FiberLot {
 }
 
 model Stage {
-  id             String       @id @default(cuid())
-  name           String
-  sequence       Int
-  optional       Boolean      @default(false)
+  id              String       @id @default(cuid())
+  name            String
+  sequence        Int
+  optional        Boolean      @default(false)
   expectedLossPct Float        @default(0)
-  isActive       Boolean      @default(true)
-  stageEvents    StageEvent[]
-  lots           FiberLot[]
+  isActive        Boolean      @default(true)
+  stageEvents     StageEvent[]
+  lots            FiberLot[]
 }
 
 model StageEvent {
-  id         String   @id @default(cuid())
-  lotId      String
-  lot        FiberLot @relation(fields: [lotId], references: [id], onDelete: Cascade)
-  stageId    String
-  stage      Stage    @relation(fields: [stageId], references: [id])
-  workerId   String?
-  worker     User?    @relation(fields: [workerId], references: [id])
-  eventType  String   @default("COMPLETED") // COMPLETED | SKIPPED
+  id            String         @id @default(cuid())
+  lotId         String
+  lot           FiberLot       @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  stageId       String
+  stage         Stage          @relation(fields: [stageId], references: [id])
+  workerId      String?
+  worker        User?          @relation(fields: [workerId], references: [id])
+  eventType     String         @default("COMPLETED") // COMPLETED | SKIPPED
   // Registry machine for new events; legacy free-text kept for old records.
-  machineId  String?
-  machineRef Machine? @relation(fields: [machineId], references: [id])
-  machine    String?
+  machineId     String?
+  machineRef    Machine?       @relation(fields: [machineId], references: [id])
+  machine       String?
   inputWeightG  Int?
   outputWeightG Int?
   notes         String?
-  clientEventId String?   @unique // idempotency key for offline scan queue sync
-  revertedAt    DateTime?
+  clientEventId String?        @unique // idempotency key for offline scan queue sync
+  revertedAt    DateTime?      @db.Timestamptz(3)
   qcInspections QCInspection[]
-  createdAt     DateTime  @default(now())
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
 
   @@index([lotId])
   @@index([stageId])
@@ -165,7 +164,7 @@ model LineageEdge {
   contributionPct Float?
   lineageType     String // BLEND | SPLIT
   notes           String?
-  createdAt       DateTime @default(now())
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([parentLotId])
   @@index([childLotId])
@@ -181,8 +180,8 @@ model QualityFlag {
   notes        String?
   status       String    @default("OPEN") // OPEN | RESOLVED
   resolvedBy   String?
-  resolvedAt   DateTime?
-  createdAt    DateTime  @default(now())
+  resolvedAt   DateTime? @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([lotId])
   @@index([status])
@@ -200,7 +199,7 @@ model NotificationLog {
   body      String
   status    String   @default("LOGGED") // LOGGED (dev mode) | SENT | FAILED
   error     String?
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([orderId])
 }
@@ -218,7 +217,7 @@ model PricingConfig {
   // { "default": 25000, "Merino Wool": 30000, ... } — minor units per kg
   baseRatesJson        String   @default("{\"default\":25000}")
   isSample             Boolean  @default(false)
-  updatedAt            DateTime @updatedAt
+  updatedAt            DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model Invoice {
@@ -235,28 +234,28 @@ model Invoice {
   totalMinor      Int
   paidMinor       Int       @default(0)
   status          String    @default("UNPAID") // UNPAID | PARTIAL | PAID
-  dueDate         DateTime?
+  dueDate         DateTime? @db.Timestamptz(3)
   notes           String?
   isSample        Boolean   @default(false)
   payments        Payment[]
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
 
   @@index([status])
 }
 
 model Machine {
-  id         String       @id @default(cuid())
-  name       String
-  type       String // Washer | Carder | Spinning Frame | Drum Carder | Dye Bath | Other (free text)
-  capacityKg Float        @default(0)
-  status     String       @default("AVAILABLE") // AVAILABLE | IN_USE | MAINTENANCE
-  notes      String?
-  isActive   Boolean      @default(true)
-  isSample   Boolean      @default(false)
+  id          String       @id @default(cuid())
+  name        String
+  type        String // Washer | Carder | Spinning Frame | Drum Carder | Dye Bath | Other (free text)
+  capacityKg  Float        @default(0)
+  status      String       @default("AVAILABLE") // AVAILABLE | IN_USE | MAINTENANCE
+  notes       String?
+  isActive    Boolean      @default(true)
+  isSample    Boolean      @default(false)
   stageEvents StageEvent[]
-  createdAt  DateTime     @default(now())
-  updatedAt  DateTime     @updatedAt
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
 }
 
 model Payment {
@@ -267,8 +266,8 @@ model Payment {
   method      String   @default("Cash") // Cash | Bank | UPI | Other
   reference   String?
   recordedBy  String?
-  paidAt      DateTime @default(now())
-  createdAt   DateTime @default(now())
+  paidAt      DateTime @default(now()) @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([invoiceId])
 }
@@ -281,18 +280,18 @@ model QCInspection {
   stageEvent      StageEvent? @relation(fields: [stageEventId], references: [id], onDelete: SetNull)
   inspectorId     String?
   inspector       User?       @relation(fields: [inspectorId], references: [id], onDelete: SetNull)
-  inspectorName   String?     // Immutable snapshot of inspector name at time of inspection
-  outcome         String      // PASS | REWORK | HOLD | FAIL
-  measuredWeightG Int?        // Verified final net scale weight in grams
-  previousWeightG Int?        // Weight before inspection reconciliation
-  weightDeltaG    Int?        // measuredWeightG - previousWeightG
-  skeinCount      Int?        // Count of skeins or units
-  totalYardageM   Int?        // Total measured yardage in meters
-  actualPly       Int?        // 1, 2, 3, 4, etc.
-  actualTwist     String?     // S | Z | Balanced
-  visualGrade     String?     // PASS | MINOR_FLAW | REJECT
-  notes           String?     // Observations or reason for rework/hold/fail
-  createdAt       DateTime    @default(now())
+  inspectorName   String? // Immutable snapshot of inspector name at time of inspection
+  outcome         String // PASS | REWORK | HOLD | FAIL
+  measuredWeightG Int? // Verified final net scale weight in grams
+  previousWeightG Int? // Weight before inspection reconciliation
+  weightDeltaG    Int? // measuredWeightG - previousWeightG
+  skeinCount      Int? // Count of skeins or units
+  totalYardageM   Int? // Total measured yardage in meters
+  actualPly       Int? // 1, 2, 3, 4, etc.
+  actualTwist     String? // S | Z | Balanced
+  visualGrade     String? // PASS | MINOR_FLAW | REJECT
+  notes           String? // Observations or reason for rework/hold/fail
+  createdAt       DateTime    @default(now()) @db.Timestamptz(3)
 
   @@index([lotId])
   @@index([outcome])

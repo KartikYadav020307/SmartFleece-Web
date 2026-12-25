@@ -68,6 +68,41 @@ export default function StageEditor({ stages }: { stages: StageRow[] }) {
         </p>
       ) : null}
 
+      {rows.length === 0 ? (
+        <div className="border border-dashed border-line rounded-xl p-4 bg-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-ink">No production stages configured yet</p>
+            <p className="text-xs text-muted mt-0.5">
+              Orders cannot be created until at least one stage exists. Add custom stages below or
+              load the 16-stage fiber mill template.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                const res = await fetch("/api/stages/apply-template", { method: "POST" });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                  setError(data.error ?? "Could not load default stages");
+                  return;
+                }
+                if (Array.isArray(data.stages)) setRows(data.stages);
+                router.refresh();
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Load 16 default stages
+          </button>
+        </div>
+      ) : null}
+
       <ul className="space-y-1.5">
         {rows.map((stage, i) => (
           <li key={stage.id} className={`flex flex-wrap items-center gap-2 border border-line rounded-lg px-3 py-2 bg-white ${!stage.isActive ? "opacity-60" : ""}`}>

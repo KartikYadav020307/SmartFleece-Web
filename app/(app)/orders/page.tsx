@@ -26,15 +26,21 @@ export default async function OrdersPage({
         search
           ? {
               OR: [
-                { orderNumber: { contains: search.toUpperCase() } },
-                { customer: { name: { contains: search } } },
+                { orderNumber: { contains: search.toUpperCase(), mode: "insensitive" } },
+                { customer: { name: { contains: search, mode: "insensitive" } } },
               ],
             }
           : {},
       ],
     },
     orderBy: { createdAt: "desc" },
-    include: {
+    select: {
+      id: true,
+      orderNumber: true,
+      rush: true,
+      orderDate: true,
+      targetProduct: true,
+      status: true,
       customer: { select: { name: true, farmName: true } },
       _count: { select: { lots: true } },
     },

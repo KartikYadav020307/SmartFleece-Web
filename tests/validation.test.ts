@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bootstrapOwnerSchema,
   customerSchema,
   lotInputSchema,
   orderSchema,
@@ -77,5 +78,29 @@ describe("splitSchema", () => {
       splitSchema.safeParse({ children: [{ weightG: "300" }, { weightG: 200 }] }).success
     ).toBe(true);
     expect(splitSchema.safeParse({ children: [{ weightG: 0 }, { weightG: 200 }] }).success).toBe(false);
+  });
+});
+
+describe("bootstrapOwnerSchema", () => {
+  it("normalizes email and defaults loadDefaultStages to true", () => {
+    const ok = bootstrapOwnerSchema.safeParse({
+      name: "Asha Kapoor",
+      email: "  Owner@Example.com ",
+      password: "strong-password",
+    });
+    expect(ok.success).toBe(true);
+    if (ok.success) {
+      expect(ok.data.email).toBe("owner@example.com");
+      expect(ok.data.loadDefaultStages).toBe(true);
+    }
+  });
+
+  it("rejects short passwords and invalid emails", () => {
+    expect(
+      bootstrapOwnerSchema.safeParse({ name: "Asha", email: "owner@example.com", password: "short" }).success
+    ).toBe(false);
+    expect(
+      bootstrapOwnerSchema.safeParse({ name: "Asha", email: "not-an-email", password: "strong-password" }).success
+    ).toBe(false);
   });
 });

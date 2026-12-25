@@ -15,14 +15,25 @@ export default async function QualityPage({
   const { status } = await searchParams;
   const filter = status === "RESOLVED" ? "RESOLVED" : status === "ALL" ? "ALL" : "OPEN";
 
-  const flags = await prisma.qualityFlag.findMany({
-    where: filter === "ALL" ? {} : { status: filter },
-    orderBy: { createdAt: "desc" },
-    take: 200,
-    include: { lot: { select: { id: true, lotCode: true } } },
-  });
-
-  const openCount = await prisma.qualityFlag.count({ where: { status: "OPEN" } });
+  const [flags, openCount] = await Promise.all([
+    prisma.qualityFlag.findMany({
+      where: filter === "ALL" ? {} : { status: filter },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+      select: {
+        id: true,
+        flagType: true,
+        severity: true,
+        notes: true,
+        status: true,
+        resolvedBy: true,
+        resolvedAt: true,
+        createdAt: true,
+        lot: { select: { id: true, lotCode: true } },
+      },
+    }),
+    prisma.qualityFlag.count({ where: { status: "OPEN" } }),
+  ]);
 
   return (
     <div>

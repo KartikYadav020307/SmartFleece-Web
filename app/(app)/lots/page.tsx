@@ -17,35 +17,49 @@ export default async function LotsPage({
   const { q, status, stage } = await searchParams;
   const search = q?.trim() ?? "";
 
-  const stages = await prisma.stage.findMany({ where: { isActive: true }, orderBy: { sequence: "asc" } });
-  const stageId = stage && stages.some((s) => s.id === stage) ? stage : undefined;
+  const [stages, lots] = await Promise.all([
+    prisma.stage.findMany({
+      where: { isActive: true },
+      orderBy: { sequence: "asc" },
+      select: { id: true, name: true, sequence: true },
+    }),
+    prisma.fiberLot.findMany({
+      where: {
+        AND: [
+          status && LOT_STATUSES.includes(status as (typeof LOT_STATUSES)[number]) ? { status } : {},
+          stage ? { currentStageId: stage } : {},
+          search
+            ? {
+                OR: [
+                  { lotCode: { contains: search.toUpperCase(), mode: "insensitive" } },
+                  { customer: { name: { contains: search, mode: "insensitive" } } },
+                  { fiberType: { contains: search, mode: "insensitive" } },
+                ],
+              }
+            : {},
+        ],
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 200,
+      select: {
+        id: true,
+        lotCode: true,
+        isBatch: true,
+        fiberType: true,
+        greaseWeightG: true,
+        currentWeightG: true,
+        status: true,
+        updatedAt: true,
+        customer: { select: { name: true } },
+        order: { select: { orderNumber: true } },
+        currentStage: { select: { name: true } },
+        stageEvents: { where: { revertedAt: null }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+        _count: { select: { qualityFlags: { where: { status: "OPEN" } } } },
+      },
+    }),
+  ]);
 
-  const lots = await prisma.fiberLot.findMany({
-    where: {
-      AND: [
-        status && LOT_STATUSES.includes(status as (typeof LOT_STATUSES)[number]) ? { status } : {},
-        stageId ? { currentStageId: stageId } : {},
-        search
-          ? {
-              OR: [
-                { lotCode: { contains: search.toUpperCase() } },
-                { customer: { name: { contains: search } } },
-                { fiberType: { contains: search } },
-              ],
-            }
-          : {},
-      ],
-    },
-    orderBy: { updatedAt: "desc" },
-    take: 200,
-    include: {
-      customer: { select: { name: true } },
-      order: { select: { orderNumber: true } },
-      currentStage: { select: { name: true } },
-      stageEvents: { where: { revertedAt: null }, orderBy: { createdAt: "desc" }, take: 1 },
-      _count: { select: { qualityFlags: { where: { status: "OPEN" } } } },
-    },
-  });
+  const stageId = stage && stages.some((s) => s.id === stage) ? stage : undefined;
 
   const buildHref = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams();

@@ -17,15 +17,25 @@ export default async function ProductionPage() {
     prisma.fiberLot.findMany({
       where: { status: { in: ["PENDING", "IN_PRODUCTION", "ON_HOLD"] } },
       orderBy: [{ currentStage: { sequence: "asc" } }, { updatedAt: "desc" }],
-      include: {
+      select: {
+        id: true,
+        lotCode: true,
+        fiberType: true,
+        color: true,
+        currentWeightG: true,
+        status: true,
+        createdAt: true,
         customer: { select: { name: true } },
         order: { select: { orderNumber: true, rush: true } },
         currentStage: { select: { name: true, sequence: true } },
-        stageEvents: { where: { revertedAt: null }, orderBy: { createdAt: "desc" }, take: 1 },
+        stageEvents: { where: { revertedAt: null }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
         _count: { select: { qualityFlags: { where: { status: "OPEN" } } } },
       },
     }),
-    prisma.machine.findMany({ orderBy: { name: "asc" } }),
+    prisma.machine.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, type: true, status: true, isActive: true },
+    }),
     prisma.stageEvent.findMany({
       where: { machineId: { not: null }, outputWeightG: { not: null }, revertedAt: null, createdAt: { gte: sevenDaysAgo } },
       select: { machineId: true, outputWeightG: true, createdAt: true },

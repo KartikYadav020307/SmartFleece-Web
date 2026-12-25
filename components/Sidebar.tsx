@@ -58,19 +58,22 @@ const MOBILE_MORE_DESTINATIONS: NavItem[] = [
   { href: "/settings", label: "Settings", icon: IconSettings },
 ];
 
-function isRouteActive(pathname: string, href: string) {
-  if (href === "/dashboard") return pathname === "/dashboard" || pathname === "/";
-  return pathname === href || pathname.startsWith(href + "/");
+function isRouteActive(pathname: string, href: string, pendingHref?: string | null) {
+  const target = pendingHref || pathname;
+  if (href === "/dashboard") return target === "/dashboard" || target === "/";
+  return target === href || target.startsWith(href + "/");
 }
 
 export default function Sidebar() {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const sheetCloseRef = useRef<HTMLButtonElement>(null);
 
-  // Close More menu when route changes
+  // Clear pending state and close More menu when route changes
   useEffect(() => {
+    setPendingHref(null);
     setMoreOpen(false);
   }, [pathname]);
 
@@ -112,6 +115,8 @@ export default function Sidebar() {
         <div className="flex flex-col items-center gap-1 mb-4">
           <Link
             href="/dashboard"
+            prefetch={true}
+            onClick={() => setPendingHref("/dashboard")}
             className="flex items-center justify-center w-11 h-11 rounded-2xl hover:bg-cream transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40"
             title="SmartFleece Home"
             aria-label="SmartFleece Home"
@@ -123,13 +128,15 @@ export default function Sidebar() {
         {/* Scrollable Navigation Destination Icons */}
         <nav className="flex-1 w-full px-2 flex flex-col items-center gap-2 overflow-y-auto py-1">
           {ALL_DESTINATIONS.filter((d) => d.href !== "/settings").map((item) => {
-            const active = isRouteActive(pathname, item.href);
+            const active = isRouteActive(pathname, item.href, pendingHref);
             const Icon = item.icon;
 
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
+                onClick={() => setPendingHref(item.href)}
                 title={item.label + (item.soon ? " (Coming Soon)" : "")}
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
@@ -152,10 +159,12 @@ export default function Sidebar() {
         <div className="w-full px-2 pt-3 border-t border-line flex flex-col items-center gap-2">
           {/* Settings */}
           {(() => {
-            const active = isRouteActive(pathname, "/settings");
+            const active = isRouteActive(pathname, "/settings", pendingHref);
             return (
               <Link
                 href="/settings"
+                prefetch={true}
+                onClick={() => setPendingHref("/settings")}
                 title="Settings"
                 aria-label="Settings"
                 aria-current={active ? "page" : undefined}
@@ -188,7 +197,7 @@ export default function Sidebar() {
         aria-label="Mobile Navigation"
       >
         {MOBILE_PRIMARY.map((item) => {
-          const active = isRouteActive(pathname, item.href);
+          const active = isRouteActive(pathname, item.href, pendingHref);
           const Icon = item.icon;
           const isScan = item.href === "/scan";
 
@@ -197,6 +206,8 @@ export default function Sidebar() {
               <Link
                 key={item.href}
                 href="/scan"
+                prefetch={true}
+                onClick={() => setPendingHref("/scan")}
                 aria-label="Scan QR Code"
                 aria-current={active ? "page" : undefined}
                 className="group relative flex flex-col items-center justify-center -mt-5 min-h-[52px] min-w-[52px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40"
@@ -217,6 +228,8 @@ export default function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
+              prefetch={true}
+              onClick={() => setPendingHref(item.href)}
               aria-label={item.label}
               aria-current={active ? "page" : undefined}
               className={`flex flex-col items-center justify-center min-h-[48px] min-w-[56px] px-2 py-1 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40 ${
@@ -286,15 +299,19 @@ export default function Sidebar() {
             {/* Destination Grid / List */}
             <div className="overflow-y-auto py-3 space-y-1">
               {MOBILE_MORE_DESTINATIONS.map((item) => {
-                const active = isRouteActive(pathname, item.href);
+                const active = isRouteActive(pathname, item.href, pendingHref);
                 const Icon = item.icon;
 
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={true}
                     aria-current={active ? "page" : undefined}
-                    onClick={handleCloseMore}
+                    onClick={() => {
+                      setPendingHref(item.href);
+                      handleCloseMore();
+                    }}
                     className={`flex items-center gap-3.5 px-3.5 py-3 rounded-xl text-sm font-medium transition-colors min-h-[48px] ${
                       active
                         ? "bg-forest-soft text-forest-dark font-semibold"

@@ -18,9 +18,12 @@ export default async function ReportsPage() {
   const [config, invoices] = await Promise.all([
     getPricingConfig(),
     prisma.invoice.findMany({
-      include: {
+      select: {
+        totalMinor: true,
+        paidMinor: true,
+        status: true,
+        lineItemsJson: true,
         payments: { select: { amountMinor: true, paidAt: true } },
-        order: { select: { orderNumber: true } },
       },
     }),
   ]);

@@ -19,9 +19,9 @@ export async function GET(req: Request) {
         q
           ? {
               OR: [
-                { lotCode: { contains: q.toUpperCase() } },
-                { customer: { name: { contains: q } } },
-                { fiberType: { contains: q } },
+                { lotCode: { contains: q.toUpperCase(), mode: "insensitive" } },
+                { customer: { name: { contains: q, mode: "insensitive" } } },
+                { fiberType: { contains: q, mode: "insensitive" } },
               ],
             }
           : {},

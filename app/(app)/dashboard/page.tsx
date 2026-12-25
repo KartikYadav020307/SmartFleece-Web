@@ -8,36 +8,57 @@ import { STALL_DAYS } from "@/lib/constants";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  await requireUser();
+  const user = await requireUser();
 
   const [orders, lots, openFlags, recentEvents, stages] = await Promise.all([
-    prisma.order.findMany({ include: { customer: { select: { name: true } } } }),
+    prisma.order.findMany({
+      select: { id: true, status: true, updatedAt: true },
+    }),
     prisma.fiberLot.findMany({
       where: { status: { in: ["PENDING", "IN_PRODUCTION", "ON_HOLD"] } },
-      include: {
+      select: {
+        id: true,
+        lotCode: true,
+        currentWeightG: true,
+        currentStageId: true,
+        createdAt: true,
         customer: { select: { name: true } },
         order: { select: { orderNumber: true, estimatedCompletion: true } },
-        currentStage: true,
-        stageEvents: { where: { revertedAt: null }, orderBy: { createdAt: "desc" }, take: 1 },
+        currentStage: { select: { id: true, name: true, optional: true } },
+        stageEvents: { where: { revertedAt: null }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
         _count: { select: { qualityFlags: { where: { status: "OPEN" } } } },
       },
     }),
     prisma.qualityFlag.findMany({
       where: { status: "OPEN" },
-      include: { lot: { select: { id: true, lotCode: true } } },
+      select: {
+        id: true,
+        flagType: true,
+        notes: true,
+        lot: { select: { id: true, lotCode: true } },
+      },
       orderBy: { createdAt: "desc" },
     }),
     prisma.stageEvent.findMany({
       where: { revertedAt: null },
       orderBy: { createdAt: "desc" },
       take: 10,
-      include: {
-        lot: { include: { order: { select: { orderNumber: true } } } },
+      select: {
+        id: true,
+        createdAt: true,
+        eventType: true,
+        inputWeightG: true,
+        outputWeightG: true,
+        lot: { select: { id: true, lotCode: true, order: { select: { orderNumber: true } } } },
         stage: { select: { name: true } },
         worker: { select: { name: true } },
       },
     }),
-    prisma.stage.findMany({ where: { isActive: true }, orderBy: { sequence: "asc" } }),
+    prisma.stage.findMany({
+      where: { isActive: true },
+      orderBy: { sequence: "asc" },
+      select: { id: true, name: true, optional: true, sequence: true },
+    }),
   ]);
 
   const activeOrders = orders.filter((o) => o.status === "RECEIVED" || o.status === "IN_PRODUCTION");
@@ -71,7 +92,7 @@ export default async function DashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title="Dashboard"
-        description="Live view of production, straight from the mill floor."
+        description={`Live view of production, straight from the mill floor. Welcome, ${user.name} (${user.role.toLowerCase()}).`}
         actions={
           <>
             <Link href="/scan" className="btn-secondary">
@@ -173,50 +194,56 @@ export default async function DashboardPage() {
             }
           >
             <div className="flex gap-3 overflow-x-auto p-4">
-              {stages.map((stage) => {
-                const stageLots = lotsByStage.get(stage.id) ?? [];
-                return (
-                  <div key={stage.id} className="w-60 shrink-0">
-                    <div className="flex items-center justify-between mb-2 px-1">
-                      <p className="text-xs font-semibold text-ink truncate">
-                        {stage.name}
-                        {stage.optional ? <span className="text-muted font-normal"> (opt)</span> : null}
-                      </p>
-                      <span className="text-[11px] text-muted">{stageLots.length}</span>
+              {stages.length === 0 ? (
+                <div className="w-full text-center py-6 text-sm text-muted">
+                  No active production stages configured. Configure your stage pipeline in Settings.
+                </div>
+              ) : (
+                stages.map((stage) => {
+                  const stageLots = lotsByStage.get(stage.id) ?? [];
+                  return (
+                    <div key={stage.id} className="w-60 shrink-0">
+                      <div className="flex items-center justify-between mb-2 px-1">
+                        <p className="text-xs font-semibold text-ink truncate">
+                          {stage.name}
+                          {stage.optional ? <span className="text-muted font-normal"> (opt)</span> : null}
+                        </p>
+                        <span className="text-[11px] text-muted">{stageLots.length}</span>
+                      </div>
+                      <div className="space-y-2 min-h-16 rounded-lg bg-cream/60 border border-line/60 p-2">
+                        {stageLots.length === 0 ? (
+                          <p className="text-[11px] text-muted text-center pt-2">—</p>
+                        ) : (
+                          stageLots.map((lot) => (
+                            <Link
+                              key={lot.id}
+                              href={`/lots/${lot.id}`}
+                              className="block bg-white border border-line rounded-lg p-2.5 hover:border-forest hover:shadow-sm transition"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-ink">{lot.lotCode}</span>
+                                <span className="flex items-center gap-1">
+                                  {lot.order.estimatedCompletion &&
+                                  lot.order.estimatedCompletion.getTime() - Date.now() < 3 * 86_400_000 ? (
+                                    <span title="Order due within 3 days">🕐</span>
+                                  ) : null}
+                                  {lot._count.qualityFlags > 0 ? <span title="Open quality flag">🚩</span> : null}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-muted truncate mt-0.5">
+                                {lot.customer.name} · {lot.order.orderNumber}
+                              </p>
+                              <p className="text-[11px] text-muted mt-0.5">
+                                {fmtWeight(lot.currentWeightG)} · {timeAtStage(lot.stageEvents[0]?.createdAt ?? lot.createdAt)} here
+                              </p>
+                            </Link>
+                          ))
+                        )}
+                      </div>
                     </div>
-                    <div className="space-y-2 min-h-16 rounded-lg bg-cream/60 border border-line/60 p-2">
-                      {stageLots.length === 0 ? (
-                        <p className="text-[11px] text-muted text-center pt-2">—</p>
-                      ) : (
-                        stageLots.map((lot) => (
-                          <Link
-                            key={lot.id}
-                            href={`/lots/${lot.id}`}
-                            className="block bg-white border border-line rounded-lg p-2.5 hover:border-forest hover:shadow-sm transition"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-ink">{lot.lotCode}</span>
-                              <span className="flex items-center gap-1">
-                                {lot.order.estimatedCompletion &&
-                                lot.order.estimatedCompletion.getTime() - Date.now() < 3 * 86_400_000 ? (
-                                  <span title="Order due within 3 days">🕐</span>
-                                ) : null}
-                                {lot._count.qualityFlags > 0 ? <span title="Open quality flag">🚩</span> : null}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-muted truncate mt-0.5">
-                              {lot.customer.name} · {lot.order.orderNumber}
-                            </p>
-                            <p className="text-[11px] text-muted mt-0.5">
-                              {fmtWeight(lot.currentWeightG)} · {timeAtStage(lot.stageEvents[0]?.createdAt ?? lot.createdAt)} here
-                            </p>
-                          </Link>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </Card>
 

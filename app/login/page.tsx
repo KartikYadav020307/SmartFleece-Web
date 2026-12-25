@@ -1,10 +1,15 @@
 import { redirect } from "next/navigation";
+import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import LoginForm from "./LoginForm";
 
+export const dynamic = "force-dynamic";
+
 export default async function LoginPage() {
-  const user = await getCurrentUser();
+  const [user, userCount] = await Promise.all([getCurrentUser(), prisma.user.count()]);
   if (user) redirect("/dashboard");
+  if (userCount === 0) redirect("/setup");
+
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
@@ -16,22 +21,6 @@ export default async function LoginPage() {
           <p className="text-sm text-muted">Sign in to the mill operations platform</p>
         </div>
         <LoginForm />
-        <div className="card mt-4 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">
-            Development seed accounts
-          </p>
-          <p className="text-xs text-muted leading-relaxed">
-            Owner: <code className="text-ink">owner@smartfleece.local</code> · password{" "}
-            <code className="text-ink">demo1234</code>
-            <br />
-            Worker: <code className="text-ink">worker@smartfleece.local</code> · password{" "}
-            <code className="text-ink">demo1234</code>
-          </p>
-          <p className="text-[11px] text-muted mt-2">
-            These are sample accounts created by the seed script — change or remove them before
-            real use.
-          </p>
-        </div>
       </div>
     </div>
   );

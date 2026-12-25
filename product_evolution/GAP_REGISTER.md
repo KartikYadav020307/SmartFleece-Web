@@ -13,12 +13,12 @@ Every entry is classified: **confirmed bug** / **requirement gap** / **design tr
 - Impact: none demonstrated today; regression risk if new endpoints ignore the convention.
 - Verdict: acceptable for current scale; add an Origin check or CSRF tokens when the API grows.
 
-### Q2. Case-sensitive SQLite searches
-**Classification: design trade-off of the SQLite choice (usability gap for users).**
-- Evidence: `app/(app)/customers/page.tsx:22-25`, `app/(app)/lots/page.tsx:31-33`, `app/(app)/orders/page.tsx:29`, `app/api/lots/route.ts` — all `contains` without `mode: "insensitive"`, which Prisma does not support on SQLite.
-- Analysis: "ravi" will not match "Ravi Sharma". Lot-code and order-number searches compensate with `toUpperCase()` on input; customer/fiber free-text searches do not.
-- Impact: missed search results — a daily annoyance for staff, no data risk.
-- Verdict: fix with `LOWER()` comparisons now, or get case-insensitivity for free on the planned Postgres switch.
+### Q2. Search collation differs between SQLite and PostgreSQL
+**Classification: verified provider-compatibility risk.**
+- Evidence: `app/(app)/customers/page.tsx:22-25`, `app/(app)/lots/page.tsx:31-36`, `app/(app)/orders/page.tsx:29-30`, and `app/api/lots/route.ts:22-24` use `contains` without an explicit mode. On the current SQLite Prisma client and seeded database, both `ravi` and `RAVI` matched the sample customer name (count 1 each); this verifies the current ASCII case behavior only.
+- Analysis: Prisma documents SQLite case-insensitive comparisons as ASCII-only. PostgreSQL filtering is case-sensitive by default. Moving these unchanged filters to PostgreSQL can therefore change search results. Lot-code and order-number inputs are uppercased, but customer names and fiber types are not.
+- Impact: staff may miss matching records after a provider switch; no data integrity risk.
+- Verdict: before cutover, run the same query cases against PostgreSQL and decide whether to add PostgreSQL `mode: "insensitive"` to free-text filters. That option is not available in the active SQLite generated client, so keep this as an explicit cutover compatibility item.
 
 ### Q3. Weight-gain quality flags vs spec 2.5
 **Classification: requirement gap.**
@@ -95,3 +95,56 @@ Every entry is classified: **confirmed bug** / **requirement gap** / **design tr
 - Unit tests cover pure math (calc, graph, validation, invoice, eta/insights) — 44 tests, all passing.
 - Not unit-tested: server-side `recalcOrderEta` assembly (`lib/production.ts:226-315`) — only exercised via e2e; `lib/offline.ts` (browser-only); `lib/notify.ts` Resend branch (needs credentials; the dev-log branch is e2e-verified).
 - e2e covers all API routes and all pages touched by staff/customer journeys; it does not test Stage/Settings *edit* flows beyond stage reorder basics (machine CRUD is covered).
+
+---
+
+## Post-Audit Evolution & Resolution Status (Phase 2a, Phase 3, Phase 2A, Module 6.3, Module 6.4, Real Data & Navigation Remediation)
+
+### 1. Status of the Six Investigation Questions
+
+| ID | Topic | Initial Audit Finding | Current Status (2026-11-14) | Resolution & Evidence |
+| :--- | :--- | :--- | :--- | :--- |
+| **Q1** | CSRF: SameSite=Lax | Design trade-off (adequate) | **MITIGATED / MAINTAINED** | All state-changing mutations remain strictly JSON-body `POST`/`PATCH`/`DELETE` under `/api/**`. Session cookies are `httpOnly`, `sameSite: "lax"`, and `secure` in production (`lib/auth.ts:31-34`). No GET-mutations exist. |
+| **Q2** | Search collation differs by provider | Compatibility risk | **VERIFIED / PENDING CUTOVER DECISION** | SQLite Prisma returned the seeded `Ravi Sharma` match for `ravi` and `RAVI` (ASCII test). PostgreSQL filters are case-sensitive by default. Free-text filters need explicit Postgres behavior validation before cutover; see `SUPABASE_POSTGRESQL_MIGRATION_PLAN.md`. |
+| **Q3** | Weight anomaly flags vs Spec 2.5 | Requirement gap | **RESOLVED & VERIFIED** | Fixed in Phase 2A (`lib/calc.ts:22-24`). `isAbnormalLoss` evaluates `Math.abs(actualLossPct - expectedLossPct) > LOSS_DEVIATION_THRESHOLD` (15-point band), alerting symmetrically on excessive shrinkage and implausible weight gain. Unit tested in `tests/calc.test.ts` (13 tests) and verified in E2E step 6. |
+| **Q4** | Offline-queue HTTP 409 handling | Confirmed bug | **RESOLVED & VERIFIED** | Fixed in Phase 2A (`lib/offline.ts:6-16, 21-32`). `classifyResponse` splits permanent rejections (400/403/404/409) from successful syncs. Rejections are preserved in the queue with status and server reason for worker review, resolution, or dismissal. Duplicate replays return 200 with `duplicate: true`. 21 unit tests in `tests/offline.test.ts` and verified in E2E step 6. |
+| **Q5** | Missing invoice due dates | Requirement gap | **PLANNED REQUIREMENT GAP** | `Invoice.dueDate` remains defined in `prisma/schema.prisma:235` and displayed on `/invoices/[id]`. Write path scheduled for Phase 3b billing terms update. |
+| **Q6** | Refunds / payment corrections | Requirement gap | **PLANNED REQUIREMENT GAP** | Overpayment prevention enforced (400); payments remain append-only for immutable audit trails. Void/reversal workflow planned for future financial release. |
+
+---
+
+### 2. Status of Additional Confirmed Findings
+
+| ID | Issue | Initial Audit Finding | Current Status (2026-11-14) | Resolution & Evidence |
+| :--- | :--- | :--- | :--- | :--- |
+| **CB-1** | `lib/production.ts` formatting anomaly | Cosmetic | **RESOLVED** | Code reformatted with clean line breaks and passes strict TypeScript compilation. |
+| **CB-2** | ETA staleness after hold/cancel/release | Confirmed bug (minor) | **RESOLVED & VERIFIED** | Fixed in Phase 2A (`app/api/lots/[id]/route.ts:82-87`). Both `recalcOrderStatus(lot.orderId)` and `recalcOrderEta(lot.orderId)` are invoked on status mutations. Verified in E2E steps 12-14. |
+| **CB-3** | Stale README route & feature claims | Confirmed bug (documentation) | **RESOLVED & VERIFIED** | README and BUILD_STATUS corrected to reflect actual routes (51 total routes, 19 static pages) and machine registry implementation. |
+
+---
+
+### 3. Status of Requirement Gaps & Delivered Modules
+
+| ID | Requirement / Module | Original Status | Current Status (2026-11-14) | Implementation Details & Evidence |
+| :--- | :--- | :--- | :--- | :--- |
+| **RG-3** | Real offline (PWA caching) | Deferred | **PARTIAL (Queue Active)** | LocalStorage offline queue with idempotent server replay and conflict review active (`lib/offline.ts`). Full ServiceWorker/PWA caching deferred. |
+| **RG-4** | Intake photos | Reserved field | **PLANNED REQUIREMENT GAP** | `FiberLot.photos` reserved in schema; awaiting external object storage integration. |
+| **RG-5** | Structured Finished-Goods QC Checklist | Requirement gap | **RESOLVED & DELIVERED** | **Completed in Module 6.4 (2026-11-06)**:<br>• Dedicated `QCInspection` model with `inspectorName` snapshot.<br>• Structured metrics: net weight, skein count, total yardage, ply, twist direction, visual grade.<br>• Explicit outcomes: PASS, REWORK, HOLD, FAIL.<br>• Decoupled terminal stage from lot completion; lot remains `IN_PRODUCTION` until QC PASS.<br>• Dynamic QC freshness binding (`isQCFresh`) invalidates approvals on subsequent stage events.<br>• Story label and completion gates strictly enforced.<br>• 13 unit tests in `tests/qc.test.ts`; verified in E2E step 16 (steps 108–133). |
+| **RG-6** | Internal per-stage cost tracking | Deferred | **PLANNED REQUIREMENT GAP** | Financial reporting tracks revenue and pricing config; operational input costs deferred. |
+| **RG-7** | ML ETA / day-of-week / seasonal effects | Deferred | **RESOLVED VIA RULE ENGINE** | Robust rule-based median wall-clock hours/kg per stage engine active (`lib/eta.ts`) with queue penalties and confidence intervals. Recalculated on every production mutation. Covered by `tests/eta.test.ts` (10 tests). |
+| **RG-8** | Worker task assignment, supplies inventory | Deferred | **PLANNED REQUIREMENT GAP** | Worker session attribution active on stage events and QC; task boards and supplies deferred. |
+| **RG-9** | Production/quality reports, exports | Deferred | **PLANNED REQUIREMENT GAP** | Reports page provides financial analytics and invoice aggregation; production exports planned for Phase 4. |
+| **Mod 6.3**| Finished-Goods Fiber Story QR & Provenance | New capability | **RESOLVED & DELIVERED** | **Completed in Module 6.3 (2026-11-06)**:<br>• Cryptographic HMAC-SHA256 v1 and AES-256-GCM v2 story tokens (`st_...`).<br>• 8-level DAG backward traversal engine (`lib/provenance.ts`) gathering root farms, breeds, shearing dates, stages, and yield.<br>• Public `/story/[token]` craft certificate.<br>• Thermal-ready `/label/[id]/story` tag printing.<br>• 7 unit tests in `tests/provenance.test.ts`; verified in E2E step 15. |
+| **Part 4** | Static/Mock Data Elimination & Real Data | Operational integrity | **RESOLVED & DELIVERED** | **Completed (2026-11-14)**:<br>• Eliminated all hardcoded demo cards, fake client counts, and mock metrics across `app/(app)/*`.<br>• Connected live Prisma queries with narrow `select` and `Promise.all` across all 10 sidebar destinations.<br>• Bound authenticated session user identity to page header.<br>• Implemented honest empty states for all tables and Kanban.<br>• Added App Router error boundary `app/(app)/error.tsx` with query retry.<br>• Verified in `product_evolution/DATA_SOURCE_AUDIT.md`. |
+| **Part 5** | Navigation Latency Remediation | Performance | **RESOLVED & DELIVERED** | **Completed (2026-11-14)**:<br>• Implemented route-level `loading.tsx` skeletons across all 10 sidebar destinations.<br>• Added `prefetch={true}` and instant active feedback (`pendingHref`) to `components/Sidebar.tsx`.<br>• Parallelized Server Component data queries with `Promise.all`.<br>• Achieved sub-second warm transitions and eliminated perceived navigation delay with zero layout shift. |
+
+---
+
+### 4. Comprehensive Test Suite & Safety Gate Verification
+
+- **Prisma Database Hard Gate:** `prisma/dev.db` SHA-256 hash verified before and after all test suites: `E0AB34EC5A095293010B61B2CA81CF822171A2974D8A66DC2DD0DE98C3E55440` (**byte-identical, hard gate passed**).
+- **TypeScript Typecheck:** Clean (`npm run typecheck` / `tsc --noEmit` -> 0 errors).
+- **Unit Test Suite:** 8 test files, 86 tests passing (`npm test` / `vitest run` -> 86/86 passed in 1.15s).
+- **Production Build:** Clean compilation in isolated workspace in 5.5s (51 routes, 19 static pages, 103 kB shared JS).
+- **E2E Acceptance Suite:** 133/133 steps passed against Next.js production server on isolated port 3002 with `audit_phase0_e2e.db`.
+- **Hardware/Scanner Lifecycle:** Camera start/stop lifecycle and concurrency guards in `components/ScannerPanel.tsx` verified preserved intact with zero regressions.

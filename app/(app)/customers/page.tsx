@@ -19,15 +19,24 @@ export default async function CustomersPage({
     where: search
       ? {
           OR: [
-            { name: { contains: search } },
-            { farmName: { contains: search } },
-            { email: { contains: search } },
-            { location: { contains: search } },
+            { name: { contains: search, mode: "insensitive" } },
+            { farmName: { contains: search, mode: "insensitive" } },
+            { email: { contains: search, mode: "insensitive" } },
+            { location: { contains: search, mode: "insensitive" } },
           ],
         }
       : {},
     orderBy: { name: "asc" },
-    include: { _count: { select: { orders: true, lots: true } } },
+    select: {
+      id: true,
+      name: true,
+      farmName: true,
+      location: true,
+      email: true,
+      phone: true,
+      isSample: true,
+      _count: { select: { orders: true, lots: true } },
+    },
   });
 
   return (

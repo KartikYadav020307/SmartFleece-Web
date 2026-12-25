@@ -160,13 +160,23 @@ The estimate is rule-based and uses the mill's own recorded production history.
 ```bash
 npm install
 npm run db:push
-npm run db:seed
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
-`db:seed` loads sample data and is destructive to the development database. Do not run it against a database containing data you need to keep.
+`db:seed` deletes and recreates the sample rows. It now refuses by default, always refuses PostgreSQL, and protects `prisma/dev.db`. To seed a separate local SQLite file in PowerShell:
+
+```powershell
+$env:DATABASE_URL = "file:./seed-demo.db"
+$env:SMARTFLEECE_EXPECTED_SEED_DATABASE_URL = $env:DATABASE_URL
+$env:SMARTFLEECE_ALLOW_DESTRUCTIVE_SEED = "1"
+npm run db:push
+npm run db:seed
+npm run dev
+```
+
+The confirmation variables are per-process opt-ins. Keep them unset for the normal development database.
 
 ### Sample accounts
 
@@ -189,8 +199,8 @@ These credentials are for local demonstration only. Change or disable them befor
 | `npm test` | Run the Vitest unit-test suite. |
 | `node scripts/e2e.mjs` | Run end-to-end checks against a running server. |
 | `npm run db:push` | Apply the Prisma schema to the configured database. |
-| `npm run db:seed` | Wipe and reload sample data in the development database. |
-| `npm run db:reset` | Force-reset the schema and reload sample data. Development use only. |
+| `npm run db:seed` | Seed a separately confirmed SQLite file; refuses `prisma/dev.db` and all PostgreSQL URLs. |
+| `npm run db:generate:postgres` | Generate the candidate PostgreSQL Prisma Client without changing the active SQLite client. |
 | `npm run typecheck` | Run TypeScript validation with `tsc --noEmit`. |
 
 ## Configuration
@@ -205,17 +215,15 @@ DATABASE_URL="file:./dev.db"
 # MAIL_FROM="SmartFleece <onboarding@resend.dev>"
 ```
 
+**Credential safety:** `.env` is already tracked in the current Git index, so adding an ignore pattern does not untrack it. Its current database setting is local SQLite. Do not put Supabase credentials in `.env`; keep them in process environment variables until the tracked file is removed from the index with approval.
+
 Without the optional Resend variables, notifications are logged in development mode rather than emailed.
 
-### Using PostgreSQL or Supabase
+### PostgreSQL / Supabase migration status
 
-The current local setup uses SQLite. To move to PostgreSQL:
+SQLite remains the active local database. A PostgreSQL schema and initial Prisma migration are prepared as candidates; no hosted schema or data changes have been applied. Follow the staged [Supabase PostgreSQL migration plan](product_evolution/SUPABASE_POSTGRESQL_MIGRATION_PLAN.md) before changing providers or connection URLs. Do not use `db push` for the hosted project.
 
-1. Change the datasource provider in `prisma/schema.prisma` from `sqlite` to `postgresql`.
-2. Set `DATABASE_URL` to the PostgreSQL connection string.
-3. Apply the schema with `npx prisma db push` and run the seed script if needed.
-
-Status and type fields are validated by the application as strings to keep the schema portable between SQLite and PostgreSQL. **Before enabling multi-tenant use on a hosted Supabase setup, add and verify Row Level Security policies scoped to `mill_id`.** A database connection change alone does not provide tenant isolation.
+The application uses its own database-backed sessions and Prisma server-side access. Keep Supabase Data API and Supabase Auth disabled as requested. The current schema is single-mill and has no `mill_id`, so tenant-scoped RLS policies cannot be added without a separate data-model change. Do not create permissive policies; review table grants, automatic RLS behavior, and the database role before any cutover.
 
 ## Architecture
 
